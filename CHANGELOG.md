@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-07
+
+### Added
+- **Work Schedule** in the right-click menu, with 5/40 (the default), 4/10, 9/80 A, and 9/80 B. The menu shows the next Friday off for each 9/80 schedule.
+- **Holidays...** in the right-click menu, for adding and removing holidays one at a time or as a date range. Previously, holidays could only be added by editing the settings file.
+- **Vacation...** in the right-click menu, for listing vacation days the same way. Days drop out of the count on their own as they pass.
+
+### Fixed
+- The **Stay on Top** check mark was black on a dark menu and hard to see. It's now white and no longer covers the menu text.
+
+### Removed
+- **Workday Offset...**, replaced by the vacation list. A saved `workday_offset` is now ignored.
+
 ## [1.0.3] - 2026-10-21
 
 ### Added

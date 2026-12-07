@@ -6,7 +6,7 @@ It shows:
 
 - the target retirement date
 - the time remaining in days, hours, and minutes
-- the number of workdays left (weekdays, minus any holidays you list)
+- the number of workdays left (based on your work schedule, minus holidays and vacation)
 - a message of the day
 
 The window has no title bar, stays on top of other windows by default, and remembers its position between runs.
@@ -48,9 +48,35 @@ Menu options:
 - **Stay on Top**: keep the window above other windows
 - **Reset Position**: move the window back to the bottom-right corner
 - **Update Retirement Date**: change the target date (Cancel keeps the current one)
-- **Workday Offset...**: enter a whole number of days (0 or more) to subtract from the remaining workdays, such as vacation days and holidays. Enter 0 to clear it.
+- **Work Schedule**: pick 5/40, 4/10, 9/80 A, or 9/80 B (see [Work schedules](#work-schedules))
+- **Holidays...**: add or remove holidays (see [Holidays and vacation](#holidays-and-vacation))
+- **Vacation...**: add or remove vacation days, the same way as holidays
 - **About**: version information
 - **Close App**: save the window position and exit
+
+### Work schedules
+
+| Schedule | Days off |
+| --- | --- |
+| 5/40 (default) | Weekends |
+| 4/10 | Weekends and every Friday |
+| 9/80 A | Weekends and every other Friday |
+| 9/80 B | Weekends and the Fridays that 9/80 A works |
+
+Employers don't all use the letters A and B the same way. The menu shows the next Friday off beside each 9/80 schedule, so pick the one whose date matches yours.
+
+### Holidays and vacation
+
+**Holidays...** and **Vacation...** each open a list of dates that are left out of the workday count.
+
+- **Add a day**: type it in "Date" and click Add or press Enter. Formats like `12/25/2026`, `2026-12-25`, and `Dec 25 2026` all work.
+- **Add a range**: also fill in "Through", for example for a trip or a holiday shutdown. Weekends in the range are skipped.
+- **Remove days**: select them in the list and click Remove or press Delete.
+- **Save** keeps your changes, and **Cancel** discards them.
+
+Dates that are already off for another reason are marked in the list.
+
+If you used **Workday Offset** in version 1.0.3, it has been replaced by the vacation list. Your old offset is no longer subtracted, so enter those days as dates instead.
 
 ## Settings
 
@@ -60,20 +86,17 @@ Settings are stored in `retirement_settings.json` in your Documents folder. If W
 {
   "retirement_date": "June 1 2027 17:00:00",
   "window_position": {"x": 1715, "y": 920, "width": 200, "height": 110},
-  "workday_offset": 15,
-  "holidays": ["2026-11-26", "2026-12-25", "2027-01-01"]
+  "schedule": "9/80A",
+  "holidays": ["2026-11-26", "2026-12-25", "2027-01-01"],
+  "vacation": ["2027-03-15", "2027-03-16"]
 }
 ```
 
-`workday_offset` is set with **Workday Offset...** in the right-click menu.
-
-`holidays` is optional and is only edited by hand. List dates in `YYYY-MM-DD` format, and they'll be left out of the workday count. Entries it can't read are ignored.
+The app saves all of these for you. If you edit the file by hand, close the app first. `schedule` is `5/40`, `4/10`, `9/80A`, or `9/80B`, and `holidays` and `vacation` use `YYYY-MM-DD` dates. Entries it can't read are ignored.
 
 ### How workdays are counted
 
-Today is not counted. Every weekday from tomorrow through the retirement date is counted, including the retirement day itself, except any listed holidays. The workday offset is then subtracted. The count never goes below 0.
-
-The offset is a fixed number and doesn't go down by itself. Lower it as you use vacation days or as holidays pass, or the count will subtract them twice.
+Today is not counted. Every scheduled workday from tomorrow through the retirement date is counted, including the retirement day itself if you're scheduled to work it, except any listed holidays and vacation days. Each day is only subtracted once, even if it's listed as both a holiday and vacation or falls on a day you already have off.
 
 ## Contact
 
