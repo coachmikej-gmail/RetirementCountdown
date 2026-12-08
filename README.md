@@ -51,6 +51,7 @@ Menu options:
 - **Work Schedule**: pick 5/40, 4/10, 9/80 A, or 9/80 B (see [Work schedules](#work-schedules))
 - **Holidays...**: add or remove holidays (see [Holidays and vacation](#holidays-and-vacation))
 - **Vacation...**: add or remove vacation days, the same way as holidays
+- **Messages...**: add or remove the messages shown at the bottom (see [Messages](#messages))
 - **About**: version information
 - **Close App**: save the window position and exit
 
@@ -78,6 +79,15 @@ Dates that are already off for another reason are marked in the list.
 
 If you used **Workday Offset** in version 1.0.3, it has been replaced by the vacation list. Your old offset is no longer subtracted, so enter those days as dates instead.
 
+### Messages
+
+The bottom line shows one message per day, picked at random from your list. The app comes with a set of built-in messages, and **Messages...** lets you change them:
+
+- **Add**: type a message and click Add or press Enter. Longer messages are shown in smaller text, and ones that still don't fit are rejected.
+- **Remove**: select messages, including built-in ones, and click Remove or press Delete. At least one message must stay in the list.
+- **Restore Defaults**: add back any built-in messages you removed. Your own messages are kept.
+- **Save** keeps your changes, and **Cancel** discards them.
+
 ## Settings
 
 Settings are stored in `retirement_settings.json` in your Documents folder. If Windows redirects Documents to OneDrive, the file goes in the OneDrive folder.
@@ -88,11 +98,12 @@ Settings are stored in `retirement_settings.json` in your Documents folder. If W
   "window_position": {"x": 1715, "y": 920, "width": 200, "height": 110},
   "schedule": "9/80A",
   "holidays": ["2026-11-26", "2026-12-25", "2027-01-01"],
-  "vacation": ["2027-03-15", "2027-03-16"]
+  "vacation": ["2027-03-15", "2027-03-16"],
+  "messages": ["Happy Retirement!", "Gone fishing!"]
 }
 ```
 
-The app saves all of these for you. If you edit the file by hand, close the app first. `schedule` is `5/40`, `4/10`, `9/80A`, or `9/80B`, and `holidays` and `vacation` use `YYYY-MM-DD` dates. Entries it can't read are ignored.
+The app saves all of these for you. If you edit the file by hand, close the app first. `schedule` is `5/40`, `4/10`, `9/80A`, or `9/80B`, and `holidays` and `vacation` use `YYYY-MM-DD` dates. Entries it can't read are ignored. If `messages` is missing or empty, the built-in messages are used.
 
 ### How workdays are counted
 

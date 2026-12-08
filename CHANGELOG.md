@@ -3,6 +3,12 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-08
+
+### Added
+- **Messages...** in the right-click menu, for adding and removing the messages shown at the bottom. At least one message is required, and Restore Defaults brings back the built-in ones.
+- Longer messages are shown in smaller text so they fit the window.
+
 ## [1.1.0] - 2026-12-07
 
 ### Added

@@ -8,18 +8,19 @@
 # Version: 1.0.3  Workday offset option for vacation and holidays
 # Version: 1.1.0  Work schedules (5/40, 4/10, 9/80 A, 9/80 B), holiday editor,
 #                 and vacation editor (replaces the workday offset)
+# Version: 1.2.0  Message editor
 # Licensed under the MIT License; see LICENSE.
 # by Michael Jacobson
 
 import tkinter as tk
-from tkinter import simpledialog, messagebox
+from tkinter import font, simpledialog, messagebox
 import datetime
 import random
 import json
 import os
 
 APP_NAME = "Retirement Countdown"
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 WINDOW_WIDTH = 200
 WINDOW_HEIGHT = 110
 MENU_PAD = "  "  # Keeps the check mark from covering the start of menu labels
@@ -38,7 +39,13 @@ DEFAULT_SCHEDULE = "5/40"
 # A Friday that is off on 9/80 A. Every second Friday from here is off on A, the others on B.
 SCHEDULE_A_FRIDAY_OFF = datetime.date(2026, 1, 2)
 
-MESSAGES = [
+# Largest and smallest font sizes for the message; longer messages shrink to fit the window.
+MESSAGE_FONT = "Helvetica"
+MESSAGE_MAX_SIZE = 12
+MESSAGE_MIN_SIZE = 8
+
+# Built-in messages, used until the user changes the list.
+DEFAULT_MESSAGES = [
     "Happy Retirement!",
     "Congratulations!",
     "Well deserved!",
@@ -98,19 +105,17 @@ def parse_day_off(text):
             pass
     raise ValueError(f"Could not understand the date \"{text.strip()}\".\nUse a format like 12/25/2026.")
 
-# Dialog for viewing, adding, and removing days off (holidays or vacation).
-# Dates in other_days are marked with other_note, since they are only subtracted once.
-# After it closes, result is the new set of dates, or None if the user cancelled.
-class DaysOffDialog(simpledialog.Dialog):
-    def __init__(self, parent, title, days, schedule, other_days, other_note):
-        self.days = set(days)
-        self.schedule = schedule
-        self.other_days = other_days
-        self.other_note = other_note
-        super().__init__(parent, title)
+# Return the largest font size at which a message fits the window, or None if it is too long.
+def get_message_font_size(widget, message):
+    for size in range(MESSAGE_MAX_SIZE, MESSAGE_MIN_SIZE - 1, -1):
+        if font.Font(root=widget, family=MESSAGE_FONT, size=size).measure(message) <= WINDOW_WIDTH - 10:
+            return size
+    return None
 
-    # Build the list of dates and the entry fields.
-    def body(self, frame):
+# Base for dialogs that edit a list: a scrolling list with Save and Cancel buttons.
+class ListDialog(simpledialog.Dialog):
+    # Build the count label and the scrolling list.
+    def create_list(self, frame):
         self.resizable(False, False)
         self.count_label = tk.Label(frame, anchor="w")
         self.count_label.grid(row=0, column=0, columnspan=4, sticky="w")
@@ -121,6 +126,28 @@ class DaysOffDialog(simpledialog.Dialog):
         self.listbox.config(yscrollcommand=scrollbar.set)
         self.listbox.bind("<Delete>", self.remove_selected)
 
+    # Use Save and Cancel; Enter is left to the entry fields so it adds an item instead of closing.
+    def buttonbox(self):
+        box = tk.Frame(self)
+        tk.Button(box, text="Save", width=10, command=self.ok).pack(side=tk.LEFT, padx=5, pady=5)
+        tk.Button(box, text="Cancel", width=10, command=self.cancel).pack(side=tk.LEFT, padx=5, pady=5)
+        self.bind("<Escape>", self.cancel)
+        box.pack()
+
+# Dialog for viewing, adding, and removing days off (holidays or vacation).
+# Dates in other_days are marked with other_note, since they are only subtracted once.
+# After it closes, result is the new set of dates, or None if the user cancelled.
+class DaysOffDialog(ListDialog):
+    def __init__(self, parent, title, days, schedule, other_days, other_note):
+        self.days = set(days)
+        self.schedule = schedule
+        self.other_days = other_days
+        self.other_note = other_note
+        super().__init__(parent, title)
+
+    # Build the list of dates and the entry fields.
+    def body(self, frame):
+        self.create_list(frame)
         tk.Label(frame, text="Date:").grid(row=2, column=0, sticky="w", pady=(8, 0))
         self.first_entry = tk.Entry(frame, width=18)
         self.first_entry.grid(row=2, column=1, sticky="w", pady=(8, 0))
@@ -135,14 +162,6 @@ class DaysOffDialog(simpledialog.Dialog):
             row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
         self.refresh_list()
         return self.first_entry
-
-    # Use Save and Cancel; Enter is left to the entry fields so it adds a date instead of closing.
-    def buttonbox(self):
-        box = tk.Frame(self)
-        tk.Button(box, text="Save", width=10, command=self.ok).pack(side=tk.LEFT, padx=5, pady=5)
-        tk.Button(box, text="Cancel", width=10, command=self.cancel).pack(side=tk.LEFT, padx=5, pady=5)
-        self.bind("<Escape>", self.cancel)
-        box.pack()
 
     # Show the dates in order, marking those that are already off for another reason.
     def refresh_list(self):
@@ -198,6 +217,79 @@ class DaysOffDialog(simpledialog.Dialog):
     def apply(self):
         self.result = self.days
 
+# Dialog for viewing, adding, and removing messages. At least one message is always kept.
+# After it closes, result is the new list of messages, or None if the user cancelled.
+class MessagesDialog(ListDialog):
+    def __init__(self, parent, messages):
+        self.messages = list(messages)
+        super().__init__(parent, "Messages")
+
+    # Build the list of messages and the entry field.
+    def body(self, frame):
+        self.create_list(frame)
+        tk.Label(frame, text="New message:").grid(row=2, column=0, sticky="w", pady=(8, 0))
+        self.entry = tk.Entry(frame, width=30)
+        self.entry.grid(row=2, column=1, columnspan=3, sticky="ew", pady=(8, 0))
+        self.entry.bind("<Return>", self.add_from_entry)
+        buttons = tk.Frame(frame)
+        buttons.grid(row=3, column=0, columnspan=4, sticky="w", pady=(6, 0))
+        tk.Button(buttons, text="Add", width=8, command=self.add_from_entry).pack(side=tk.LEFT)
+        tk.Button(buttons, text="Remove", width=8, command=self.remove_selected).pack(side=tk.LEFT, padx=6)
+        tk.Button(buttons, text="Restore Defaults", command=self.restore_defaults).pack(side=tk.LEFT)
+        tk.Label(frame, text="Restore Defaults adds back built-in messages and keeps yours.", fg="#666666").grid(
+            row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        self.refresh_list()
+        return self.entry
+
+    def refresh_list(self):
+        self.listbox.delete(0, tk.END)
+        self.listbox.insert(tk.END, *self.messages)
+        self.count_label.config(text=f"Messages: {len(self.messages)} (at least 1 is required)")
+
+    # Add the entered message. Returns False if it is blank, already listed, or too long.
+    def add_from_entry(self, event=None):
+        message = " ".join(self.entry.get().split())
+        error = None
+        if not message:
+            error = "Type a message first."
+        elif message.lower() in (existing.lower() for existing in self.messages):
+            error = "That message is already in the list."
+        elif get_message_font_size(self, message) is None:
+            error = "That message is too long to fit in the window. Try a shorter one."
+        if error:
+            messagebox.showerror("Can't add message", error, parent=self)
+            return False
+        self.messages.append(message)
+        self.refresh_list()
+        self.listbox.see(tk.END)
+        self.entry.delete(0, tk.END)
+        self.entry.focus_set()
+        return True
+
+    # Remove the highlighted messages, unless that would leave none.
+    def remove_selected(self, event=None):
+        selected = self.listbox.curselection()
+        if len(selected) == len(self.messages):
+            messagebox.showerror("Can't remove", "At least one message is required.\nAdd another message first.", parent=self)
+            return
+        self.messages = [message for index, message in enumerate(self.messages) if index not in selected]
+        self.refresh_list()
+
+    # Add back any built-in messages that were removed.
+    def restore_defaults(self):
+        listed = [message.lower() for message in self.messages]
+        self.messages += [message for message in DEFAULT_MESSAGES if message.lower() not in listed]
+        self.refresh_list()
+
+    # On Save, include a message that was typed but not added yet.
+    def validate(self):
+        if self.entry.get().strip():
+            return self.add_from_entry()
+        return True
+
+    def apply(self):
+        self.result = self.messages
+
 class RetirementCountdown:
     # Initialize the countdown window and application state.
     def __init__(self, master):
@@ -224,6 +316,7 @@ class RetirementCountdown:
         self.target_dt = self.parse_date(self.retirement_date)
         self.holidays = self.load_days_off("holidays")
         self.vacation = self.load_days_off("vacation")
+        self.messages = self.load_messages()
         self.schedule = tk.StringVar(value=self.load_schedule())
         self.setup_ui()
         self.update_countdown()
@@ -244,7 +337,7 @@ class RetirementCountdown:
         self.countdown_label.pack(pady=(2,2))
         self.workdays_label = tk.Label(self.frame, text="", font=("Helvetica", 10), fg="#99ddff", bg="#1a1a1a")
         self.workdays_label.pack(pady=(1,2))
-        self.message_label = tk.Label(self.frame, text="", font=("Helvetica", 12), fg="#cccccc", bg="#1a1a1a")
+        self.message_label = tk.Label(self.frame, text="", font=(MESSAGE_FONT, MESSAGE_MAX_SIZE), fg="#cccccc", bg="#1a1a1a")
         self.message_label.pack(pady=(1,3))
         self.frame.bind("<Button-3>", self.show_popup)
         self.master.bind("<Button-3>", self.show_popup)
@@ -273,6 +366,7 @@ class RetirementCountdown:
         self.menu.add_cascade(label=MENU_PAD + "Work Schedule", menu=self.schedule_menu)
         self.menu.add_command(label=MENU_PAD + "Holidays...", command=self.update_holidays)
         self.menu.add_command(label=MENU_PAD + "Vacation...", command=self.update_vacation)
+        self.menu.add_command(label=MENU_PAD + "Messages...", command=self.update_messages)
         self.menu.add_separator()
         self.menu.add_command(label=MENU_PAD + "About", command=self.show_about)
         self.menu.add_separator()
@@ -317,7 +411,7 @@ class RetirementCountdown:
             "A compact desktop countdown for tracking a retirement date, "
             "with saved settings in your Documents folder.\n\n"
             "Released under the MIT License.\n\n"
-            "Use the right-click menu to set your work schedule, holidays, and vacation."
+            "Use the right-click menu to set your work schedule, holidays, vacation, and messages."
         )
         messagebox.showinfo(f"About {APP_NAME}", about_text, parent=self.master)
 
@@ -424,6 +518,15 @@ class RetirementCountdown:
                 pass
         return days
 
+    # Load the user's messages from settings. Blank or invalid entries are ignored,
+    # and the built-in messages are used if none are left.
+    def load_messages(self):
+        entries = self.settings.get("messages")
+        if not isinstance(entries, list):
+            entries = []
+        messages = [" ".join(entry.split()) for entry in entries if isinstance(entry, str) and entry.strip()]
+        return messages or list(DEFAULT_MESSAGES)
+
     # Load the work schedule from settings; anything missing or invalid means 5/40.
     def load_schedule(self):
         schedule = self.settings.get("schedule")
@@ -520,6 +623,19 @@ class RetirementCountdown:
         self.save_settings()
         return result
 
+    # Open the message editor and refresh the display.
+    # Cancelling the dialog keeps the current messages.
+    def update_messages(self):
+        temp_parent = self.create_dialog_parent()
+        messages = MessagesDialog(temp_parent, self.messages).result
+        temp_parent.destroy()
+        if messages is None:
+            return
+        self.messages = messages
+        self.settings["messages"] = messages
+        self.save_settings()
+        self.update_countdown(force=True)
+
     # Convert a date string into a datetime value. Raises ValueError if it can't be parsed.
     def parse_date(self, date_str):
         for fmt in DATE_FORMATS:
@@ -531,7 +647,7 @@ class RetirementCountdown:
 
     # Return the message for today; it stays the same all day and changes at midnight.
     def get_daily_message(self):
-        return random.Random(datetime.date.today().toordinal()).choice(MESSAGES)
+        return random.Random(datetime.date.today().toordinal()).choice(self.messages)
 
     # Count scheduled workdays after today, up to and including the target date,
     # excluding holidays and vacation. Today is not counted; the retirement day itself is,
@@ -566,7 +682,9 @@ class RetirementCountdown:
             workdays = self.get_workdays_remaining(now, self.target_dt)
             self.workdays_label.config(text=f"{workdays} workdays")
         self.target_label.config(text=f"Target: {self.target_dt.strftime('%b %d, %Y')}")
-        self.message_label.config(text=self.get_daily_message())
+        message = self.get_daily_message()
+        size = get_message_font_size(self.master, message) or MESSAGE_MIN_SIZE
+        self.message_label.config(text=message, font=(MESSAGE_FONT, size))
         if not force:
             self.master.after(30000, self.update_countdown)
 
