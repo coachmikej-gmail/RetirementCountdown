@@ -7,7 +7,7 @@ It shows:
 - the target retirement date
 - the time remaining in days, hours, and minutes
 - the number of workdays left (based on your work schedule, minus holidays and vacation)
-- a message of the day
+- a message that changes every 1 to 24 hours
 
 The window has no title bar, stays on top of other windows by default, and remembers its position between runs.
 
@@ -51,7 +51,7 @@ Menu options:
 - **Work Schedule**: pick 5/40, 4/10, 9/80 A, or 9/80 B (see [Work schedules](#work-schedules))
 - **Holidays...**: add or remove holidays (see [Holidays and vacation](#holidays-and-vacation))
 - **Vacation...**: add or remove vacation days, the same way as holidays
-- **Messages...**: add or remove the messages shown at the bottom (see [Messages](#messages))
+- **Messages...**: add or remove the messages shown at the bottom, and set how often they change (see [Messages](#messages))
 - **About**: version information
 - **Close App**: save the window position and exit
 
@@ -81,10 +81,11 @@ If you used **Workday Offset** in version 1.0.3, it has been replaced by the vac
 
 ### Messages
 
-The bottom line shows one message per day, picked at random from your list. The app comes with a set of built-in messages, and **Messages...** lets you change them:
+The bottom line shows a message picked at random from your list. It changes every hour unless you set a different time, and the same message is never shown twice in a row unless it's the only one. The app comes with a set of built-in messages, and **Messages...** lets you change them:
 
 - **Add**: type a message and click Add or press Enter. Longer messages are shown in smaller text, and ones that still don't fit are rejected.
 - **Remove**: select messages, including built-in ones, and click Remove or press Delete. At least one message must stay in the list.
+- **Change message every**: set how often the message changes, from 1 to 24 hours. Changes happen on the hour, and 24 changes it once a day at midnight.
 - **Restore Defaults**: add back any built-in messages you removed. Your own messages are kept.
 - **Save** keeps your changes, and **Cancel** discards them.
 
@@ -99,11 +100,12 @@ Settings are stored in `retirement_settings.json` in your Documents folder. If W
   "schedule": "9/80A",
   "holidays": ["2026-11-26", "2026-12-25", "2027-01-01"],
   "vacation": ["2027-03-15", "2027-03-16"],
-  "messages": ["Happy Retirement!", "Gone fishing!"]
+  "messages": ["Happy Retirement!", "Gone fishing!"],
+  "message_hours": 1
 }
 ```
 
-The app saves all of these for you. If you edit the file by hand, close the app first. `schedule` is `5/40`, `4/10`, `9/80A`, or `9/80B`, and `holidays` and `vacation` use `YYYY-MM-DD` dates. Entries it can't read are ignored. If `messages` is missing or empty, the built-in messages are used.
+The app saves all of these for you. If you edit the file by hand, close the app first. `schedule` is `5/40`, `4/10`, `9/80A`, or `9/80B`, and `holidays` and `vacation` use `YYYY-MM-DD` dates. Entries it can't read are ignored. If `messages` is missing or empty, the built-in messages are used. `message_hours` is a whole number from 1 to 24.
 
 ### How workdays are counted
 

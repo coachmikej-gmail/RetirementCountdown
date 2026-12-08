@@ -9,6 +9,7 @@
 # Version: 1.1.0  Work schedules (5/40, 4/10, 9/80 A, 9/80 B), holiday editor,
 #                 and vacation editor (replaces the workday offset)
 # Version: 1.2.0  Message editor
+# Version: 1.3.0  Message changes every 1 to 24 hours, set by the user
 # Licensed under the MIT License; see LICENSE.
 # by Michael Jacobson
 
@@ -20,7 +21,7 @@ import json
 import os
 
 APP_NAME = "Retirement Countdown"
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 WINDOW_WIDTH = 200
 WINDOW_HEIGHT = 110
 MENU_PAD = "  "  # Keeps the check mark from covering the start of menu labels
@@ -43,6 +44,11 @@ SCHEDULE_A_FRIDAY_OFF = datetime.date(2026, 1, 2)
 MESSAGE_FONT = "Helvetica"
 MESSAGE_MAX_SIZE = 12
 MESSAGE_MIN_SIZE = 8
+
+# How often the message changes, in hours.
+DEFAULT_MESSAGE_HOURS = 1
+MIN_MESSAGE_HOURS = 1
+MAX_MESSAGE_HOURS = 24
 
 # Built-in messages, used until the user changes the list.
 DEFAULT_MESSAGES = [
@@ -218,10 +224,12 @@ class DaysOffDialog(ListDialog):
         self.result = self.days
 
 # Dialog for viewing, adding, and removing messages. At least one message is always kept.
-# After it closes, result is the new list of messages, or None if the user cancelled.
+# Also sets how often the message changes.
+# After it closes, result is (messages, hours), or None if the user cancelled.
 class MessagesDialog(ListDialog):
-    def __init__(self, parent, messages):
+    def __init__(self, parent, messages, hours):
         self.messages = list(messages)
+        self.hours = hours
         super().__init__(parent, "Messages")
 
     # Build the list of messages and the entry field.
@@ -238,6 +246,14 @@ class MessagesDialog(ListDialog):
         tk.Button(buttons, text="Restore Defaults", command=self.restore_defaults).pack(side=tk.LEFT)
         tk.Label(frame, text="Restore Defaults adds back built-in messages and keeps yours.", fg="#666666").grid(
             row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        interval = tk.Frame(frame)
+        interval.grid(row=5, column=0, columnspan=4, sticky="w", pady=(10, 0))
+        tk.Label(interval, text="Change message every").pack(side=tk.LEFT)
+        self.hours_box = tk.Spinbox(interval, from_=MIN_MESSAGE_HOURS, to=MAX_MESSAGE_HOURS, width=4)
+        self.hours_box.delete(0, tk.END)
+        self.hours_box.insert(0, str(self.hours))
+        self.hours_box.pack(side=tk.LEFT, padx=4)
+        tk.Label(interval, text=f"hours ({MIN_MESSAGE_HOURS} to {MAX_MESSAGE_HOURS})").pack(side=tk.LEFT)
         self.refresh_list()
         return self.entry
 
@@ -281,14 +297,26 @@ class MessagesDialog(ListDialog):
         self.messages += [message for message in DEFAULT_MESSAGES if message.lower() not in listed]
         self.refresh_list()
 
-    # On Save, include a message that was typed but not added yet.
+    # On Save, check the hours and include a message that was typed but not added yet.
     def validate(self):
+        try:
+            self.hours = int(self.hours_box.get())
+            if not MIN_MESSAGE_HOURS <= self.hours <= MAX_MESSAGE_HOURS:
+                raise ValueError
+        except ValueError:
+            messagebox.showerror(
+                "Invalid hours",
+                f"Enter a whole number of hours from {MIN_MESSAGE_HOURS} to {MAX_MESSAGE_HOURS}.",
+                parent=self
+            )
+            self.hours_box.focus_set()
+            return False
         if self.entry.get().strip():
             return self.add_from_entry()
         return True
 
     def apply(self):
-        self.result = self.messages
+        self.result = (self.messages, self.hours)
 
 class RetirementCountdown:
     # Initialize the countdown window and application state.
@@ -317,6 +345,9 @@ class RetirementCountdown:
         self.holidays = self.load_days_off("holidays")
         self.vacation = self.load_days_off("vacation")
         self.messages = self.load_messages()
+        self.message = None
+        self.message_period = None
+        self.message_hours = self.load_message_hours()
         self.schedule = tk.StringVar(value=self.load_schedule())
         self.setup_ui()
         self.update_countdown()
@@ -527,6 +558,13 @@ class RetirementCountdown:
         messages = [" ".join(entry.split()) for entry in entries if isinstance(entry, str) and entry.strip()]
         return messages or list(DEFAULT_MESSAGES)
 
+    # Load how often the message changes; anything missing or out of range means the default.
+    def load_message_hours(self):
+        hours = self.settings.get("message_hours")
+        if type(hours) is int and MIN_MESSAGE_HOURS <= hours <= MAX_MESSAGE_HOURS:
+            return hours
+        return DEFAULT_MESSAGE_HOURS
+
     # Load the work schedule from settings; anything missing or invalid means 5/40.
     def load_schedule(self):
         schedule = self.settings.get("schedule")
@@ -624,15 +662,18 @@ class RetirementCountdown:
         return result
 
     # Open the message editor and refresh the display.
-    # Cancelling the dialog keeps the current messages.
+    # Cancelling the dialog keeps the current messages and hours.
     def update_messages(self):
         temp_parent = self.create_dialog_parent()
-        messages = MessagesDialog(temp_parent, self.messages).result
+        result = MessagesDialog(temp_parent, self.messages, self.message_hours).result
         temp_parent.destroy()
-        if messages is None:
+        if result is None:
             return
-        self.messages = messages
-        self.settings["messages"] = messages
+        self.messages, self.message_hours = result
+        # Keep the current message on screen until the next change is due.
+        self.message_period = self.get_message_period(datetime.datetime.now())
+        self.settings["messages"] = self.messages
+        self.settings["message_hours"] = self.message_hours
         self.save_settings()
         self.update_countdown(force=True)
 
@@ -645,9 +686,20 @@ class RetirementCountdown:
                 pass
         raise ValueError(f"Unrecognized date: {date_str!r}")
 
-    # Return the message for today; it stays the same all day and changes at midnight.
-    def get_daily_message(self):
-        return random.Random(datetime.date.today().toordinal()).choice(self.messages)
+    # Return a number that goes up by one each time the message is due to change.
+    # Changes fall on the hour, and at midnight when the hours divide evenly into a day.
+    def get_message_period(self, now):
+        return (now.toordinal() * 24 + now.hour) // self.message_hours
+
+    # Return the current message. A different one is picked at random when a change is due,
+    # or when the current one is removed from the list.
+    def get_current_message(self, now):
+        period = self.get_message_period(now)
+        if period != self.message_period or self.message not in self.messages:
+            others = [message for message in self.messages if message != self.message]
+            self.message = random.choice(others or self.messages)
+            self.message_period = period
+        return self.message
 
     # Count scheduled workdays after today, up to and including the target date,
     # excluding holidays and vacation. Today is not counted; the retirement day itself is,
@@ -682,7 +734,7 @@ class RetirementCountdown:
             workdays = self.get_workdays_remaining(now, self.target_dt)
             self.workdays_label.config(text=f"{workdays} workdays")
         self.target_label.config(text=f"Target: {self.target_dt.strftime('%b %d, %Y')}")
-        message = self.get_daily_message()
+        message = self.get_current_message(now)
         size = get_message_font_size(self.master, message) or MESSAGE_MIN_SIZE
         self.message_label.config(text=message, font=(MESSAGE_FONT, size))
         if not force:

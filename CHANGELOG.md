@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-08
+
+### Added
+- **Change message every** in the Messages window, for setting how often the message changes, from 1 to 24 hours.
+
+### Changed
+- The bottom message now changes every hour by default instead of once a day, and never repeats twice in a row unless it's the only message.
+
 ## [1.2.0] - 2026-12-08
 
 ### Added
