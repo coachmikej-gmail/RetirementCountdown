@@ -10,6 +10,7 @@
 #                 and vacation editor (replaces the workday offset)
 # Version: 1.2.0  Message editor
 # Version: 1.3.0  Message changes every 1 to 24 hours, set by the user
+# Version: 1.4.0  Extra workdays, for working a day that is normally off
 # Licensed under the MIT License; see LICENSE.
 # by Michael Jacobson
 
@@ -21,7 +22,7 @@ import json
 import os
 
 APP_NAME = "Retirement Countdown"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 WINDOW_WIDTH = 200
 WINDOW_HEIGHT = 110
 MENU_PAD = "  "  # Keeps the check mark from covering the start of menu labels
@@ -101,7 +102,7 @@ def next_friday_off(date, schedule):
         date += datetime.timedelta(days=7)
     return date
 
-# Convert a holiday or vacation entry into a date. Raises ValueError if it can't be parsed.
+# Convert a holiday, vacation, or extra workday entry into a date. Raises ValueError if it can't be parsed.
 def parse_day_off(text):
     cleaned = " ".join(text.replace(",", " ").split())
     for fmt in DAY_OFF_FORMATS:
@@ -140,15 +141,16 @@ class ListDialog(simpledialog.Dialog):
         self.bind("<Escape>", self.cancel)
         box.pack()
 
-# Dialog for viewing, adding, and removing days off (holidays or vacation).
-# Dates in other_days are marked with other_note, since they are only subtracted once.
+# Dialog for viewing, adding, and removing dates (holidays, vacation, or extra workdays).
+# get_note(date) returns a note to show beside a date, or None.
+# include_in_range(date) returns False for dates to skip when a range is added; hint explains this.
 # After it closes, result is the new set of dates, or None if the user cancelled.
-class DaysOffDialog(ListDialog):
-    def __init__(self, parent, title, days, schedule, other_days, other_note):
+class DaysDialog(ListDialog):
+    def __init__(self, parent, title, days, hint, get_note, include_in_range):
         self.days = set(days)
-        self.schedule = schedule
-        self.other_days = other_days
-        self.other_note = other_note
+        self.hint = hint
+        self.get_note = get_note
+        self.include_in_range = include_in_range
         super().__init__(parent, title)
 
     # Build the list of dates and the entry fields.
@@ -164,21 +166,20 @@ class DaysOffDialog(ListDialog):
             entry.bind("<Return>", self.add_from_entries)
         tk.Button(frame, text="Add", width=8, command=self.add_from_entries).grid(row=2, column=2, padx=(8, 0), pady=(8, 0))
         tk.Button(frame, text="Remove", width=8, command=self.remove_selected).grid(row=3, column=2, padx=(8, 0), pady=(4, 0))
-        tk.Label(frame, text="Example: 12/25/2026. Weekends in a range are skipped.", fg="#666666").grid(
+        tk.Label(frame, text=f"Example: 12/25/2026. {self.hint}", fg="#666666").grid(
             row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
         self.refresh_list()
         return self.first_entry
 
-    # Show the dates in order, marking those that are already off for another reason.
+    # Show the dates in order, with any notes.
     def refresh_list(self):
         self.dates = sorted(self.days)
         self.listbox.delete(0, tk.END)
         for date in self.dates:
             text = date.strftime("%a, %b %d, %Y")
-            if not is_scheduled_workday(date, self.schedule):
-                text += "  (already a day off)"
-            elif date in self.other_days:
-                text += f"  ({self.other_note})"
+            note = self.get_note(date)
+            if note:
+                text += f"  ({note})"
             self.listbox.insert(tk.END, text)
         self.count_label.config(text=f"Days listed: {len(self.dates)}")
 
@@ -198,14 +199,16 @@ class DaysOffDialog(ListDialog):
             return False
         days = [first + datetime.timedelta(days=i) for i in range((last - first).days + 1)]
         if len(days) > 1:
-            days = [day for day in days if day.weekday() < 5]
+            days = [day for day in days if self.include_in_range(day)]
+            if not days:
+                messagebox.showerror("Nothing to add", f"There are no days to add in that range.\n{self.hint}", parent=self)
+                return False
         self.days.update(days)
         self.refresh_list()
         self.first_entry.delete(0, tk.END)
         self.last_entry.delete(0, tk.END)
         self.first_entry.focus_set()
-        if days:
-            self.listbox.see(self.dates.index(days[0]))
+        self.listbox.see(self.dates.index(days[0]))
         return True
 
     # Remove the highlighted dates from the list.
@@ -342,8 +345,9 @@ class RetirementCountdown:
             self.retirement_date = self.prompt_for_date(self.default_date) or self.default_date
             self.save_retirement_date(self.retirement_date)
         self.target_dt = self.parse_date(self.retirement_date)
-        self.holidays = self.load_days_off("holidays")
-        self.vacation = self.load_days_off("vacation")
+        self.holidays = self.load_days("holidays")
+        self.vacation = self.load_days("vacation")
+        self.extra_workdays = self.load_days("extra_workdays")
         self.messages = self.load_messages()
         self.message = None
         self.message_period = None
@@ -397,6 +401,7 @@ class RetirementCountdown:
         self.menu.add_cascade(label=MENU_PAD + "Work Schedule", menu=self.schedule_menu)
         self.menu.add_command(label=MENU_PAD + "Holidays...", command=self.update_holidays)
         self.menu.add_command(label=MENU_PAD + "Vacation...", command=self.update_vacation)
+        self.menu.add_command(label=MENU_PAD + "Extra Workdays...", command=self.update_extra_workdays)
         self.menu.add_command(label=MENU_PAD + "Messages...", command=self.update_messages)
         self.menu.add_separator()
         self.menu.add_command(label=MENU_PAD + "About", command=self.show_about)
@@ -442,7 +447,8 @@ class RetirementCountdown:
             "A compact desktop countdown for tracking a retirement date, "
             "with saved settings in your Documents folder.\n\n"
             "Released under the MIT License.\n\n"
-            "Use the right-click menu to set your work schedule, holidays, vacation, and messages."
+            "Use the right-click menu to set your work schedule, holidays, vacation, "
+            "extra workdays, and messages."
         )
         messagebox.showinfo(f"About {APP_NAME}", about_text, parent=self.master)
 
@@ -535,9 +541,9 @@ class RetirementCountdown:
             return None
         return date_str
 
-    # Load a list of days off ("holidays" or "vacation", as "YYYY-MM-DD" strings) from settings.
-    # Invalid entries are ignored. These days are excluded from the workday count.
-    def load_days_off(self, key):
+    # Load a list of days ("holidays", "vacation", or "extra_workdays") from settings.
+    # Days are stored as "YYYY-MM-DD" strings. Invalid entries are ignored.
+    def load_days(self, key):
         days = set()
         entries = self.settings.get(key, [])
         if not isinstance(entries, list):
@@ -649,11 +655,33 @@ class RetirementCountdown:
         self.vacation = self.edit_days_off("Vacation", "vacation", self.vacation, self.holidays, "also a holiday")
         self.update_countdown(force=True)
 
-    # Let the user edit a list of days off, save it under the given settings key, and return it.
-    # Cancelling the dialog keeps the current days.
+    # Open the editor for days that are normally off but will be worked.
+    def update_extra_workdays(self):
+        self.extra_workdays = self.edit_days(
+            "Extra Workdays", "extra_workdays", self.extra_workdays,
+            "Days you already work are skipped in a range.",
+            lambda date: "already a workday" if self.is_normal_workday(date) else None,
+            lambda date: not self.is_normal_workday(date)
+        )
+        self.update_countdown(force=True)
+
+    # Edit holidays or vacation, marking dates that are already off for another reason
+    # and dates that still count because they are extra workdays.
     def edit_days_off(self, title, key, days, other_days, other_note):
+        def get_note(date):
+            if date in self.extra_workdays:
+                return "extra workday, still counted"
+            if not is_scheduled_workday(date, self.schedule.get()):
+                return "already a day off"
+            return other_note if date in other_days else None
+        return self.edit_days(title, key, days, "Weekends in a range are skipped.", get_note,
+                              lambda date: date.weekday() < 5)
+
+    # Let the user edit a list of days, save it under the given settings key, and return it.
+    # Cancelling the dialog keeps the current days.
+    def edit_days(self, title, key, days, hint, get_note, include_in_range):
         temp_parent = self.create_dialog_parent()
-        result = DaysOffDialog(temp_parent, title, days, self.schedule.get(), other_days, other_note).result
+        result = DaysDialog(temp_parent, title, days, hint, get_note, include_in_range).result
         temp_parent.destroy()
         if result is None:
             return days
@@ -701,21 +729,24 @@ class RetirementCountdown:
             self.message_period = period
         return self.message
 
-    # Count scheduled workdays after today, up to and including the target date,
-    # excluding holidays and vacation. Today is not counted; the retirement day itself is,
+    # Return True if the date is a workday before extra workdays are considered.
+    def is_normal_workday(self, date):
+        return (is_scheduled_workday(date, self.schedule.get())
+                and date not in self.holidays and date not in self.vacation)
+
+    # Count workdays after today, up to and including the target date. Extra workdays always
+    # count, even if they are also listed as a holiday or vacation. Today is not counted; the retirement day itself is,
     # since it is still a day of work.
     def get_workdays_remaining(self, now, target_dt):
         start_date = now.date()
         end_date = target_dt.date()
         if end_date <= start_date:
             return 0
-        schedule = self.schedule.get()
-        days_off = self.holidays | self.vacation
         workdays = 0
         current = start_date
         while current < end_date:
             current += datetime.timedelta(days=1)
-            if is_scheduled_workday(current, schedule) and current not in days_off:
+            if current in self.extra_workdays or self.is_normal_workday(current):
                 workdays += 1
         return workdays
 

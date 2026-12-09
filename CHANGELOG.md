@@ -3,6 +3,14 @@
 All notable changes to this project are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-08
+
+### Added
+- **Extra Workdays...** in the right-click menu, for days you'll work that are normally off, such as a Saturday, a scheduled Friday off, or a holiday.
+
+### Changed
+- Adding a range of dates with nothing to add, such as a weekend in the holiday list, now shows a message instead of doing nothing.
+
 ## [1.3.0] - 2026-12-08
 
 ### Added
